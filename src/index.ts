@@ -162,6 +162,17 @@ async function verifyAccessJWT(
   return payload;
 }
 
+// ─── Cookie Helper ──────────────────────────────────────────────────────────
+
+function parseCookie(
+  header: string | null,
+  name: string,
+): string | null {
+  if (!header) return null;
+  const match = header.split(";").map((s) => s.trim()).find((s) => s.startsWith(`${name}=`));
+  return match ? match.slice(name.length + 1) : null;
+}
+
 // ─── Proxy Helper ───────────────────────────────────────────────────────────
 
 function proxyToContainer(
@@ -324,8 +335,10 @@ export default {
     if (pathParts[0] === "api") {
       let email = "unknown";
 
-      // Try CF Access JWT first
-      const cfJwt = request.headers.get("Cf-Access-Jwt-Assertion");
+      // Try CF Access JWT: header (edge-protected paths) or cookie (browser fetches)
+      const cfJwt =
+        request.headers.get("Cf-Access-Jwt-Assertion") ??
+        parseCookie(request.headers.get("Cookie"), "CF_Authorization");
       if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
         try {
           const payload = await verifyAccessJWT(cfJwt, env);
