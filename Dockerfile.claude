@@ -1,19 +1,15 @@
 FROM debian:bookworm-slim
 
-# System deps (jq needed by the guard-remote-writes hook)
-RUN apt-get update && apt-get install -y \
-    curl git ca-certificates jq \
-    && rm -rf /var/lib/apt/lists/*
+COPY scripts/setup-base.sh /tmp/setup-base.sh
+RUN bash /tmp/setup-base.sh && rm /tmp/setup-base.sh
+ENV PATH="/root/.cargo/bin:/root/.local/bin:${PATH}"
 
-# Install Node.js 22 LTS (for Claude Code)
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y nodejs \
-    && rm -rf /var/lib/apt/lists/*
+# jq needed by the guard-remote-writes hook
+RUN apt-get update && apt-get install -y jq && rm -rf /var/lib/apt/lists/*
 
-# Install Claude Code
+# Agent-specific: Claude Code + AgentAPI
 RUN npm install -g @anthropic-ai/claude-code
 
-# Install AgentAPI (HTTP wrapper for CLI agents)
 RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
     && curl -fsSL "https://github.com/coder/agentapi/releases/latest/download/agentapi-linux-${ARCH}" \
         -o /usr/local/bin/agentapi \
