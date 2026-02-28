@@ -16,7 +16,7 @@
     {
       "class_name": "ClaudeCodeSession",
       "image": "./Dockerfile.claude",
-      "instance_type": "basic"
+      "instance_type": "standard-1"
     }
   ],
   "durable_objects": {
