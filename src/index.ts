@@ -1,10 +1,7 @@
 import { Container, getContainer } from "@cloudflare/containers";
 
-/**
- * Durable Object that manages an OpenCode container per project.
- * Each instance gets its own container running `opencode serve` on port 4096.
- * The container auto-starts on first request and sleeps after 10 minutes idle.
- */
+// ─── Durable Objects ────────────────────────────────────────────────────────
+
 export class OpenCodeSession extends Container<Env> {
   defaultPort = 4096;
   sleepAfter = "10m";
@@ -17,21 +14,14 @@ export class OpenCodeSession extends Container<Env> {
   override onStart(): void {
     console.log("OpenCode container started");
   }
-
   override onStop(): void {
     console.log("OpenCode container stopped");
   }
-
   override onError(error: unknown): void {
     console.error("OpenCode container error:", error);
   }
 }
 
-/**
- * Durable Object that manages a Claude Code container per project.
- * Each instance runs AgentAPI wrapping Claude Code CLI on port 4096.
- * The container auto-starts on first request and sleeps after 10 minutes idle.
- */
 export class ClaudeCodeSession extends Container<Env> {
   defaultPort = 4096;
   sleepAfter = "10m";
@@ -44,20 +34,136 @@ export class ClaudeCodeSession extends Container<Env> {
   override onStart(): void {
     console.log("Claude Code container started");
   }
-
   override onStop(): void {
     console.log("Claude Code container stopped");
   }
-
   override onError(error: unknown): void {
     console.error("Claude Code container error:", error);
   }
 }
 
-/**
- * Strip a prefix from the request URL path and proxy to the given container.
- * E.g. /opencode/my-proj/sessions → /sessions
- */
+// ─── Session Registry (KV) ─────────────────────────────────────────────────
+
+interface SessionInfo {
+  id: string;
+  agent: string;
+  createdAt: string;
+  lastAccessedAt: string;
+}
+
+function sessionKey(agent: string, id: string): string {
+  return `session:${agent}:${id}`;
+}
+
+async function upsertSession(
+  kv: KVNamespace,
+  agent: string,
+  id: string,
+): Promise<void> {
+  const key = sessionKey(agent, id);
+  const existing = await kv.get<SessionInfo>(key, "json");
+  const now = new Date().toISOString();
+  const info: SessionInfo = {
+    id,
+    agent,
+    createdAt: existing?.createdAt ?? now,
+    lastAccessedAt: now,
+  };
+  await kv.put(key, JSON.stringify(info), { expirationTtl: 86400 });
+}
+
+async function listSessions(kv: KVNamespace): Promise<SessionInfo[]> {
+  const list = await kv.list({ prefix: "session:" });
+  const sessions: SessionInfo[] = [];
+  for (const key of list.keys) {
+    const val = await kv.get<SessionInfo>(key.name, "json");
+    if (val) sessions.push(val);
+  }
+  return sessions;
+}
+
+async function deleteSession(
+  kv: KVNamespace,
+  agent: string,
+  id: string,
+): Promise<void> {
+  await kv.delete(sessionKey(agent, id));
+}
+
+// ─── CF Access JWT Verification ─────────────────────────────────────────────
+
+let jwksCache: { keys: JsonWebKey[]; fetchedAt: number } | null = null;
+
+async function getAccessJWKS(
+  teamDomain: string,
+): Promise<JsonWebKey[]> {
+  if (jwksCache && Date.now() - jwksCache.fetchedAt < 600_000) {
+    return jwksCache.keys;
+  }
+  const url = `https://${teamDomain}/cdn-cgi/access/certs`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`Failed to fetch JWKS: ${resp.status}`);
+  const data = (await resp.json()) as { keys: JsonWebKey[] };
+  jwksCache = { keys: data.keys, fetchedAt: Date.now() };
+  return data.keys;
+}
+
+interface AccessJWTPayload {
+  email: string;
+  aud: string[];
+  exp: number;
+  iss: string;
+  [key: string]: unknown;
+}
+
+async function verifyAccessJWT(
+  token: string,
+  env: Env,
+): Promise<AccessJWTPayload> {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Invalid JWT format");
+
+  const header = JSON.parse(atob(parts[0])) as { kid: string; alg: string };
+  const payload = JSON.parse(atob(parts[1])) as AccessJWTPayload;
+
+  // Check expiration
+  if (payload.exp && payload.exp < Date.now() / 1000) {
+    throw new Error("Token expired");
+  }
+
+  // Check audience
+  const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audList.includes(env.CF_ACCESS_AUD)) {
+    throw new Error("Invalid audience");
+  }
+
+  // Verify signature
+  const keys = await getAccessJWKS(env.CF_ACCESS_TEAM_DOMAIN);
+  const jwk = keys.find((k) => (k as unknown as Record<string, unknown>)["kid"] === header.kid);
+  if (!jwk) throw new Error("Signing key not found");
+
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+
+  const sigBuf = Uint8Array.from(
+    atob(parts[2].replace(/-/g, "+").replace(/_/g, "/")),
+    (c) => c.charCodeAt(0),
+  );
+  const dataBuf = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBuf, dataBuf);
+  if (!valid) throw new Error("Invalid signature");
+
+  return payload;
+}
+
+// ─── Proxy Helper ───────────────────────────────────────────────────────────
+
 function proxyToContainer(
   request: Request,
   container: { fetch(request: Request): Promise<Response> },
@@ -69,19 +175,188 @@ function proxyToContainer(
   return container.fetch(new Request(url, request));
 }
 
+// ─── UI HTML ────────────────────────────────────────────────────────────────
+
+function buildUIHTML(): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Remote — Sessions</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: #0d1117; color: #c9d1d9;
+    padding: 2rem; max-width: 960px; margin: 0 auto;
+  }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  .subheader { color: #8b949e; font-size: 0.85rem; margin-bottom: 1.5rem; }
+  .toolbar { display: flex; gap: 0.75rem; margin-bottom: 1rem; align-items: center; }
+  button {
+    background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+    padding: 0.4rem 0.9rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+  }
+  button:hover { background: #30363d; }
+  button.danger { color: #f85149; }
+  button.danger:hover { background: #3d1f1f; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    text-align: left; padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid #21262d; font-size: 0.85rem;
+  }
+  th { color: #8b949e; font-weight: 600; }
+  .badge {
+    display: inline-block; padding: 0.15rem 0.5rem; border-radius: 12px;
+    font-size: 0.75rem; font-weight: 600;
+  }
+  .badge.running { background: #0d4429; color: #3fb950; }
+  .badge.healthy { background: #0d4429; color: #3fb950; }
+  .badge.stopped { background: #3d1f1f; color: #f85149; }
+  .badge.starting { background: #3b2e00; color: #d29922; }
+  .badge.unknown { background: #21262d; color: #8b949e; }
+  .empty { color: #8b949e; text-align: center; padding: 2rem; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #30363d;
+    border-top-color: #58a6ff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error { color: #f85149; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<h1>Agent Remote</h1>
+<p class="subheader" id="user-info">Loading...</p>
+<div class="toolbar">
+  <button onclick="loadSessions()">Refresh</button>
+</div>
+<div id="error"></div>
+<table>
+  <thead>
+    <tr><th>Agent</th><th>Project ID</th><th>Status</th><th>Last Accessed</th><th>Created</th><th></th></tr>
+  </thead>
+  <tbody id="sessions"><tr><td colspan="6" class="empty"><span class="spinner"></span></td></tr></tbody>
+</table>
+<script>
+async function apiFetch(path, opts) {
+  const resp = await fetch(path, opts);
+  if (!resp.ok) {
+    const body = await resp.text();
+    throw new Error(body || resp.statusText);
+  }
+  return resp.json();
+}
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString();
+}
+
+function badgeClass(status) {
+  if (!status) return "unknown";
+  const s = status.toLowerCase();
+  if (s.includes("running") || s.includes("healthy")) return "running";
+  if (s.includes("stop") || s.includes("off")) return "stopped";
+  if (s.includes("start")) return "starting";
+  return "unknown";
+}
+
+async function loadSessions() {
+  const tbody = document.getElementById("sessions");
+  const errEl = document.getElementById("error");
+  errEl.textContent = "";
+  tbody.innerHTML = '<tr><td colspan="6" class="empty"><span class="spinner"></span></td></tr>';
+  try {
+    const data = await apiFetch("/api/sessions");
+    if (data.email) {
+      document.getElementById("user-info").textContent = "Signed in as " + data.email;
+    }
+    const sessions = data.sessions || [];
+    if (sessions.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">No active sessions</td></tr>';
+      return;
+    }
+    tbody.innerHTML = sessions.map(s => \`<tr>
+      <td>\${s.agent}</td>
+      <td><code>\${s.id}</code></td>
+      <td><span class="badge \${badgeClass(s.status)}">\${s.status || "unknown"}</span></td>
+      <td>\${fmtTime(s.lastAccessedAt)}</td>
+      <td>\${fmtTime(s.createdAt)}</td>
+      <td><button class="danger" onclick="removeSession('\${s.agent}', '\${s.id}')">Remove</button></td>
+    </tr>\`).join("");
+  } catch (e) {
+    errEl.textContent = "Error: " + e.message;
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">Failed to load sessions</td></tr>';
+  }
+}
+
+async function removeSession(agent, id) {
+  if (!confirm("Remove session " + agent + "/" + id + " from registry?")) return;
+  try {
+    await apiFetch("/api/sessions/" + agent + "/" + id, { method: "DELETE" });
+    loadSessions();
+  } catch (e) {
+    document.getElementById("error").textContent = "Error: " + e.message;
+  }
+}
+
+loadSessions();
+</script>
+</body>
+</html>`;
+}
+
+// ─── Worker Fetch Handler ───────────────────────────────────────────────────
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    // Verify bearer token on all requests
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const pathParts = url.pathname.split("/").filter(Boolean);
+
+    // GET /ui — serve dashboard HTML (CF Access protects this at the edge)
+    if (pathParts[0] === "ui" && request.method === "GET") {
+      return new Response(buildUIHTML(), {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+
+    // /api/* — CF Access JWT auth (with Bearer token fallback for local dev)
+    if (pathParts[0] === "api") {
+      let email = "unknown";
+
+      // Try CF Access JWT first
+      const cfJwt = request.headers.get("Cf-Access-Jwt-Assertion");
+      if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
+        try {
+          const payload = await verifyAccessJWT(cfJwt, env);
+          email = payload.email ?? "unknown";
+        } catch (e) {
+          return Response.json(
+            { error: "Invalid CF Access token", detail: String(e) },
+            { status: 403 },
+          );
+        }
+      } else {
+        // Fallback: Bearer token (for local dev / curl)
+        const authHeader = request.headers.get("Authorization");
+        const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+        if (!token || token !== env.AUTH_TOKEN) {
+          return Response.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        email = "local";
+      }
+
+      return handleAPI(request, env, pathParts, email);
+    }
+
+    // All other routes: Bearer token auth
     const authHeader = request.headers.get("Authorization");
     const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
     if (!token || token !== env.AUTH_TOKEN) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const url = new URL(request.url);
-    const pathParts = url.pathname.split("/").filter(Boolean);
-
-    // GET / → health check
+    // GET / — health check
     if (pathParts.length === 0) {
       return Response.json({
         status: "ok",
@@ -96,14 +371,16 @@ export default {
     const route = pathParts[0];
     const projectId = pathParts[1];
 
-    // /opencode/<id>/* → OpenCode container
+    // /opencode/<id>/* — proxy to OpenCode container
     if (route === "opencode" && projectId) {
+      ctx.waitUntil(upsertSession(env.SESSION_REGISTRY, "opencode", projectId));
       const container = getContainer(env.OPENCODE_SESSION, projectId);
       return proxyToContainer(request, container, 2);
     }
 
-    // /claude/<id>/* → Claude Code container
+    // /claude/<id>/* — proxy to Claude Code container
     if (route === "claude" && projectId) {
+      ctx.waitUntil(upsertSession(env.SESSION_REGISTRY, "claude", projectId));
       const container = getContainer(env.CLAUDE_CODE_SESSION, projectId);
       return proxyToContainer(request, container, 2);
     }
@@ -111,3 +388,50 @@ export default {
     return Response.json({ error: "Not found" }, { status: 404 });
   },
 };
+
+// ─── API Route Handler ──────────────────────────────────────────────────────
+
+async function handleAPI(
+  request: Request,
+  env: Env,
+  pathParts: string[],
+  email: string,
+): Promise<Response> {
+  // GET /api/sessions
+  if (pathParts[1] === "sessions" && !pathParts[2] && request.method === "GET") {
+    const sessions = await listSessions(env.SESSION_REGISTRY);
+
+    // Fetch live status from each DO
+    const withStatus = await Promise.all(
+      sessions.map(async (s) => {
+        let status = "unknown";
+        try {
+          const ns = s.agent === "claude" ? env.CLAUDE_CODE_SESSION : env.OPENCODE_SESSION;
+          const stub = getContainer(ns, s.id);
+          const state = await stub.getState();
+          status = state?.status ?? "unknown";
+        } catch {
+          status = "error";
+        }
+        return { ...s, status };
+      }),
+    );
+
+    return Response.json({ email, sessions: withStatus });
+  }
+
+  // DELETE /api/sessions/:agent/:id
+  if (
+    pathParts[1] === "sessions" &&
+    pathParts[2] &&
+    pathParts[3] &&
+    request.method === "DELETE"
+  ) {
+    const agent = pathParts[2];
+    const id = pathParts[3];
+    await deleteSession(env.SESSION_REGISTRY, agent, id);
+    return Response.json({ ok: true });
+  }
+
+  return Response.json({ error: "Not found" }, { status: 404 });
+}

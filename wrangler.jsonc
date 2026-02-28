@@ -7,6 +7,12 @@
   "observability": {
     "enabled": true
   },
+  "kv_namespaces": [
+    {
+      "binding": "SESSION_REGISTRY",
+      "id": "cdcbfed57e764fceae6fbd5f8f7802ec"
+    }
+  ],
   "containers": [
     {
       "class_name": "OpenCodeSession",
