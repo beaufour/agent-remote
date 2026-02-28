@@ -126,6 +126,41 @@ Set as Cloudflare Worker secrets:
 | `ANTHROPIC_API_KEY` | Passed to containers for Claude API access |
 | `GITHUB_TOKEN` | Passed to containers for git operations |
 
+## Claude Code Container Setup
+
+Running Claude Code non-interactively in a container requires solving two problems: skipping interactive prompts and controlling permissions.
+
+### Skipping Interactive Prompts
+
+Claude Code has three first-run prompts that block non-interactive use:
+
+| Prompt | Solution | Config location |
+|---|---|---|
+| Onboarding wizard (theme + login) | `hasCompletedOnboarding: true` | `~/.claude.json` |
+| Folder trust dialog | `projects["/workspace"].hasTrustDialogAccepted: true` | `~/.claude.json` |
+| API key confirmation | `customApiKeyResponses.approved: ["<last-20-chars>"]` | `~/.claude.json` |
+
+The API key suffix must be extracted at runtime since it's an environment variable. `entrypoint.sh` handles this — it generates `~/.claude.json` from `ANTHROPIC_API_KEY` before starting AgentAPI.
+
+**Important**: `~/.claude.json` (home directory) is a different file from `~/.claude/settings.json` (inside `.claude/` subdirectory). The former stores account/onboarding state, the latter stores preferences and permissions.
+
+### Permission Control
+
+**`settings.json` permission rules have surprising precedence**: `allow` rules override `ask` rules. If you set `Bash(*)` in `allow` and `Bash(git push*)` in `ask`, the allow rule wins and git push runs without prompting. `deny` rules were also unreliable in testing.
+
+**Use `PreToolUse` hooks instead.** Hooks run before every tool call and can reliably block execution by returning a JSON response with `permissionDecision: "deny"`. See `guard-remote-writes.sh` for the implementation.
+
+The hook receives the full tool call as JSON on stdin (including `tool_input.command` for Bash) and can use regex to match patterns like `git push` in standalone or chained commands (`&&`, `;`, `|`).
+
+### AgentAPI Behavior
+
+[AgentAPI](https://github.com/coder/agentapi) wraps the Claude Code CLI in an in-memory terminal emulator and exposes it as an HTTP API. Key facts:
+
+- AgentAPI does **not** auto-accept permission prompts — it passes them through as terminal output
+- `POST /message` requires a `type` field: `"user"` for normal messages, `"raw"` for keystrokes
+- Agent status is `"stable"` (waiting for input) or `"running"` (processing)
+- OpenAPI schema available at `GET /openapi.json`
+
 ## Development
 
 ```bash
