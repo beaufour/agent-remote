@@ -94,8 +94,8 @@ export default {
     const route = pathParts[0];
     const projectId = pathParts[1];
 
-    // /opencode/<id>/* and /project/<id>/* (backward compat) → OpenCode container
-    if ((route === "opencode" || route === "project") && projectId) {
+    // /opencode/<id>/* → OpenCode container
+    if (route === "opencode" && projectId) {
       const container = getContainer(env.OPENCODE_SESSION, projectId);
       return proxyToContainer(request, container, 2);
     }

@@ -63,6 +63,7 @@ SSE stream of real-time updates. Event types:
 | Aspect | OpenCode Remote | Claude Remote |
 |---|---|---|
 | Sessions | Multi-session (`/sessions`, `/sessions/:id/messages`) | Single session (no session concept) |
+| Base URL | `/opencode/<id>` | `/claude/<id>` |
 | Send message | `POST /sessions/:id/messages` | `POST /message` |
 | Get messages | `GET /sessions/:id/messages` | `GET /messages` |
 | Events | `GET /sessions/:id/events` | `GET /events` |

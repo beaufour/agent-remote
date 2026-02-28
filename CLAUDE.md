@@ -25,7 +25,6 @@ All requests require a `Bearer` token in the `Authorization` header.
 
 - `GET /` — health check listing available agents
 - `/opencode/<id>/*` — proxy to OpenCode container (keyed by project ID)
-- `/project/<id>/*` — backward-compatible alias for `/opencode/<id>/*`
 - `/claude/<id>/*` — proxy to Claude Code container (keyed by project ID)
 
 ### OpenCode Backend
