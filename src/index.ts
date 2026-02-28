@@ -11,6 +11,7 @@ export class OpenCodeSession extends Container<Env> {
 
   override envVars = {
     ANTHROPIC_API_KEY: this.env.ANTHROPIC_API_KEY ?? "",
+    GITHUB_TOKEN: this.env.GITHUB_TOKEN ?? "",
   };
 
   override onStart(): void {
@@ -37,6 +38,7 @@ export class ClaudeCodeSession extends Container<Env> {
 
   override envVars = {
     ANTHROPIC_API_KEY: this.env.ANTHROPIC_API_KEY ?? "",
+    GITHUB_TOKEN: this.env.GITHUB_TOKEN ?? "",
   };
 
   override onStart(): void {
