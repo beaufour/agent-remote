@@ -19,6 +19,29 @@ RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
         -o /usr/local/bin/agentapi \
     && chmod +x /usr/local/bin/agentapi
 
+# Configure Claude Code permissions:
+# - Allow all tools without prompting
+# - Deny git push (writing to remote repositories)
+RUN mkdir -p /root/.claude && cat > /root/.claude/settings.json << 'EOF'
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push*)",
+      "Bash(git push *)"
+    ],
+    "allow": [
+      "Bash(*)",
+      "Read",
+      "Edit",
+      "Write",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit"
+    ]
+  }
+}
+EOF
+
 WORKDIR /workspace
 EXPOSE 4096
 
