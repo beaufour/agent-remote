@@ -37,5 +37,8 @@ export PATH="/root/.local/bin:${PATH}"
 uv python install 3.10 3.11 3.12 3.13
 ln -sf "$(uv python find 3.13)" /usr/local/bin/python3
 
-# 5. Cleanup
-rm -rf /var/lib/apt/lists/* /root/.cargo/registry/cache
+# 5. Cleanup (Rust docs ~740MB, registry src ~300MB)
+rm -rf /var/lib/apt/lists/* \
+    /root/.rustup/toolchains/*/share/doc \
+    /root/.cargo/registry/src \
+    /root/.cargo/registry/cache
