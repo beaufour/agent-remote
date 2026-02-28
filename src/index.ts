@@ -28,6 +28,13 @@ export class OpenCodeSession extends Container<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // Verify bearer token on all requests
+    const authHeader = request.headers.get("Authorization");
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+    if (!token || token !== env.AUTH_TOKEN) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const url = new URL(request.url);
     const pathParts = url.pathname.split("/").filter(Boolean);
 
