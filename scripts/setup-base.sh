@@ -38,4 +38,4 @@ uv python install 3.10 3.11 3.12 3.13
 ln -sf "$(uv python find 3.13)" /usr/local/bin/python3
 
 # 5. Cleanup
-rm -rf /var/lib/apt/lists/* /tmp/* /root/.cargo/registry/cache
+rm -rf /var/lib/apt/lists/* /root/.cargo/registry/cache
