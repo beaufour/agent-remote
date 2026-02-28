@@ -21,7 +21,7 @@ RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
 
 # Configure Claude Code permissions:
 # - Allow all tools without prompting
-# - Deny git push (writing to remote repositories)
+# - Ask before remote write operations (git push, gh pr/issue)
 RUN mkdir -p /root/.claude && cat > /root/.claude/settings.json << 'EOF'
 {
   "permissions": {
