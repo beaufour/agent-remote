@@ -13,8 +13,8 @@ provider "cloudflare" {
 
 resource "cloudflare_zero_trust_access_application" "agent_remote" {
   account_id       = var.account_id
-  name             = "Agent Remote"
-  domain           = var.domain
+  name             = "Agent Remote UI"
+  domain           = "${var.domain}/ui"
   type             = "self_hosted"
   session_duration = "24h"
 
