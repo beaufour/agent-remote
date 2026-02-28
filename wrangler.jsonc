@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "opencode-remote",
+  "name": "agent-remote",
   "main": "src/index.ts",
   "compatibility_date": "2025-05-06",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,7 +10,12 @@
   "containers": [
     {
       "class_name": "OpenCodeSession",
-      "image": "./Dockerfile",
+      "image": "./Dockerfile.opencode",
+      "instance_type": "basic"
+    },
+    {
+      "class_name": "ClaudeCodeSession",
+      "image": "./Dockerfile.claude",
       "instance_type": "basic"
     }
   ],
@@ -19,6 +24,10 @@
       {
         "class_name": "OpenCodeSession",
         "name": "OPENCODE_SESSION"
+      },
+      {
+        "class_name": "ClaudeCodeSession",
+        "name": "CLAUDE_CODE_SESSION"
       }
     ]
   },
@@ -26,6 +35,10 @@
     {
       "new_sqlite_classes": ["OpenCodeSession"],
       "tag": "v1"
+    },
+    {
+      "new_sqlite_classes": ["ClaudeCodeSession"],
+      "tag": "v2"
     }
   ]
 }
