@@ -25,7 +25,7 @@ RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
 RUN mkdir -p /root/.claude && cat > /root/.claude/settings.json << 'EOF'
 {
   "permissions": {
-    "deny": [
+    "ask": [
       "Bash(git push*)",
       "Bash(git push *)",
       "Bash(*&& git push*)",
