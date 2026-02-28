@@ -27,7 +27,12 @@ RUN mkdir -p /root/.claude && cat > /root/.claude/settings.json << 'EOF'
   "permissions": {
     "deny": [
       "Bash(git push*)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(*&& git push*)",
+      "Bash(*; git push*)",
+      "Bash(*| git push*)",
+      "Bash(gh pr *)",
+      "Bash(gh issue *)"
     ],
     "allow": [
       "Bash(*)",
