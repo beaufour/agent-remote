@@ -17,11 +17,33 @@ The related project [orca](https://github.com/beaufour/orca) runs agents primari
 
 ## Architecture
 
-Cloudflare Worker + Durable Object + Container:
-- Worker routes `/project/<id>/*` to a Durable Object keyed by project ID
-- DO extends `Container` from `@cloudflare/containers`, manages an OpenCode container
+Cloudflare Worker + Durable Object + Container supporting two agent backends:
+
+### Routing
+
+All requests require a `Bearer` token in the `Authorization` header.
+
+- `GET /` — health check listing available agents
+- `/opencode/<id>/*` — proxy to OpenCode container (keyed by project ID)
+- `/claude/<id>/*` — proxy to Claude Code container (keyed by project ID)
+
+### OpenCode Backend
+
+- `OpenCodeSession` DO extends `Container`, manages an OpenCode container
 - Container runs `opencode serve --port 4096`
-- `fetch()` on the Container class auto-starts and proxies HTTP/SSE/WebSocket
+- Exposes OpenCode's REST API (sessions, messages, permissions, SSE events)
+
+### Claude Code Backend
+
+- `ClaudeCodeSession` DO extends `Container`, manages a Claude Code container
+- Container runs [AgentAPI](https://github.com/coder/agentapi) wrapping `claude` CLI on port 4096
+- AgentAPI exposes: `GET /messages`, `POST /message`, `GET /status`, `GET /events` (SSE)
+- Each container is a single session (no multi-session support)
+
+### Common
+
+- Both DOs auto-start containers on first request, sleep after 10 minutes idle
+- `fetch()` on the Container class handles proxying HTTP/SSE/WebSocket
 
 ## Repository Layout
 

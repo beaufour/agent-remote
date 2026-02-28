@@ -1,0 +1,25 @@
+FROM debian:bookworm-slim
+
+# System deps
+RUN apt-get update && apt-get install -y \
+    curl git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 22 LTS (for Claude Code)
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Claude Code
+RUN npm install -g @anthropic-ai/claude-code
+
+# Install AgentAPI (HTTP wrapper for CLI agents)
+RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
+    && curl -fsSL "https://github.com/coder/agentapi/releases/latest/download/agentapi-linux-${ARCH}" \
+        -o /usr/local/bin/agentapi \
+    && chmod +x /usr/local/bin/agentapi
+
+WORKDIR /workspace
+EXPOSE 4096
+
+CMD ["agentapi", "server", "-p", "4096", "--allowed-hosts", "*", "--allowed-origins", "*", "claude"]
