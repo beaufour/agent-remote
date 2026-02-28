@@ -17,11 +17,14 @@ apt-get update && apt-get install -y \
     libwebkit2gtk-4.1-dev \
     libayatana-appindicator3-dev \
     librsvg2-dev \
-    libxdo-dev
+    libxdo-dev \
+    sqlite3 \
+    tmux
 
 # 2. Rust toolchain + tauri-cli
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 export PATH="/root/.cargo/bin:${PATH}"
+rustup component add rustfmt clippy
 cargo install tauri-cli
 
 # 3. Node.js 22 LTS
@@ -31,7 +34,7 @@ apt-get install -y nodejs
 # 4. Python via uv
 curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="/root/.local/bin:${PATH}"
-uv python install 3.13
+uv python install 3.10 3.11 3.12 3.13
 ln -sf "$(uv python find 3.13)" /usr/local/bin/python3
 
 # 5. Cleanup
