@@ -1,12 +1,10 @@
 FROM debian:bookworm-slim
 
-RUN apt-get update && apt-get install -y \
-    curl \
-    git \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+COPY scripts/setup-base.sh /tmp/setup-base.sh
+RUN bash /tmp/setup-base.sh && rm /tmp/setup-base.sh
+ENV PATH="/root/.cargo/bin:/root/.local/bin:${PATH}"
 
-# Install opencode CLI
+# Agent-specific: OpenCode CLI
 ENV PATH="/root/.opencode/bin:${PATH}"
 RUN curl -fsSL https://opencode.ai/install -o /tmp/install-opencode.sh \
     && bash /tmp/install-opencode.sh \
@@ -14,7 +12,5 @@ RUN curl -fsSL https://opencode.ai/install -o /tmp/install-opencode.sh \
     && opencode --version
 
 WORKDIR /workspace
-
 EXPOSE 4096
-
 CMD ["opencode", "serve", "--port", "4096", "--hostname", "0.0.0.0"]
