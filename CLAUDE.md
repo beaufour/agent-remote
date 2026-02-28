@@ -10,10 +10,14 @@ The related project [orca](https://github.com/beaufour/orca) runs agents primari
 
 ## Build & Dev Commands
 
+**Always run `npm install` first** — wrangler and other tools are devDependencies and won't work without it.
+
+- `npm install` — install dependencies (required before any other command)
 - `npm run dev` — local dev server (requires Docker for container)
 - `npm run deploy` — deploy to Cloudflare
 - `npm run typecheck` — run TypeScript type checking
 - `npm run types` — regenerate `worker-configuration.d.ts` from `wrangler.jsonc`
+- `./scripts/set-secrets.sh` — upload secrets from `.dev.vars` to Cloudflare
 
 ## Architecture
 

@@ -161,11 +161,43 @@ The hook receives the full tool call as JSON on stdin (including `tool_input.com
 - Agent status is `"stable"` (waiting for input) or `"running"` (processing)
 - OpenAPI schema available at `GET /openapi.json`
 
+## Setup
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Copy the example env file and fill in your values:
+
+   ```bash
+   cp .dev.vars.example .dev.vars
+   ```
+
+   | Variable | How to get it |
+   |---|---|
+   | `ANTHROPIC_API_KEY` | [Anthropic Console](https://console.anthropic.com/) API key |
+   | `AUTH_TOKEN` | Any secret string — used as the Bearer token for client requests |
+   | `GITHUB_TOKEN` | GitHub fine-grained PAT with **Contents** (read/write), **Pull requests** (read/write), and **Issues** (read/write) scoped to your target repos |
+
+3. Upload secrets to Cloudflare:
+
+   ```bash
+   ./scripts/set-secrets.sh
+   ```
+
+4. Deploy:
+
+   ```bash
+   npm run deploy
+   ```
+
 ## Development
 
 ```bash
-npm install
-npm run dev          # Local dev server (requires Docker)
+npm install          # Install dependencies (required first)
+npm run dev          # Local dev server (requires Docker, reads .dev.vars)
 npm run typecheck    # TypeScript type checking
 npm run deploy       # Deploy to Cloudflare
 ```
