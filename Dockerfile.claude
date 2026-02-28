@@ -1,8 +1,8 @@
 FROM debian:bookworm-slim
 
-# System deps
+# System deps (jq needed by the guard-remote-writes hook)
 RUN apt-get update && apt-get install -y \
-    curl git ca-certificates \
+    curl git ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js 22 LTS (for Claude Code)
@@ -19,7 +19,69 @@ RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
         -o /usr/local/bin/agentapi \
     && chmod +x /usr/local/bin/agentapi
 
+# Entrypoint: pre-populate .claude.json to skip all interactive prompts
+# (onboarding, folder trust, API key confirmation), then start AgentAPI
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+# Configure Claude Code:
+# - Allow all tools without prompting
+# - PreToolUse hook blocks git push / gh write commands (requires user approval)
+RUN mkdir -p /root/.claude && cat > /root/.claude/settings.json << 'SETTINGS'
+{
+  "permissions": {
+    "allow": [
+      "Bash(*)",
+      "Read",
+      "Edit",
+      "Write",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/root/.claude/hooks/guard-remote-writes.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+SETTINGS
+
+RUN mkdir -p /root/.claude/hooks && cat > /root/.claude/hooks/guard-remote-writes.sh << 'HOOK'
+#!/bin/bash
+# Block commands that write to remote git repositories.
+# Returns "deny" so Claude Code refuses the tool call.
+INPUT=$(cat)
+COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+
+if echo "$COMMAND" | grep -qE '(^|\s*&&\s*|\s*;\s*|\s*\|\s*)git\s+push(\s|$)' || \
+   echo "$COMMAND" | grep -qE '(^|\s*&&\s*|\s*;\s*|\s*\|\s*)gh\s+(pr|issue)\s'; then
+  cat <<EOF
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Remote write blocked: git push and gh pr/issue commands are not allowed without explicit user approval."
+  }
+}
+EOF
+  exit 0
+fi
+
+exit 0
+HOOK
+RUN chmod +x /root/.claude/hooks/guard-remote-writes.sh
+
 WORKDIR /workspace
 EXPOSE 4096
 
-CMD ["agentapi", "server", "-p", "4096", "--allowed-hosts", "*", "--allowed-origins", "*", "claude"]
+CMD ["/entrypoint.sh"]

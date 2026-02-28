@@ -68,7 +68,7 @@ SSE stream of real-time updates. Event types:
 | Get messages | `GET /sessions/:id/messages` | `GET /messages` |
 | Events | `GET /sessions/:id/events` | `GET /events` |
 | Status | Implicit via events | Explicit `GET /status` |
-| Permissions | `POST /sessions/:id/permissions/:id` | Not applicable (AgentAPI auto-accepts) |
+| Permissions | `POST /sessions/:id/permissions/:id` | Prompts passed through as messages (user responds via `POST /message`) |
 
 ## Orca Changes Needed
 
@@ -101,7 +101,7 @@ AgentAPI messages have a simpler structure than OpenCode's. The message renderer
 
 - **Backend picker**: Add "Claude Code (Remote)" option alongside "OpenCode (Remote)"
 - **Status indicator**: Map AgentAPI status values (`stable`/`running`) to Orca's UI states
-- **No permission prompts**: AgentAPI auto-accepts permissions, so the permission prompt UI can be hidden for this backend
+- **Permission prompts**: All tools are auto-allowed via `settings.json`. A `PreToolUse` hook blocks remote writes (`git push`, `gh pr/issue`) — Claude reports the block as a message and asks the user for approval before retrying
 
 ### 5. Connection Flow
 
