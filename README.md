@@ -163,7 +163,13 @@ The hook receives the full tool call as JSON on stdin (including `tool_input.com
 
 ## Setup
 
-1. Copy the example env file and fill in your values:
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Copy the example env file and fill in your values:
 
    ```bash
    cp .dev.vars.example .dev.vars
@@ -175,13 +181,13 @@ The hook receives the full tool call as JSON on stdin (including `tool_input.com
    | `AUTH_TOKEN` | Any secret string — used as the Bearer token for client requests |
    | `GITHUB_TOKEN` | GitHub fine-grained PAT with **Contents** (read/write), **Pull requests** (read/write), and **Issues** (read/write) scoped to your target repos |
 
-2. Upload secrets to Cloudflare:
+3. Upload secrets to Cloudflare:
 
    ```bash
    ./scripts/set-secrets.sh
    ```
 
-3. Deploy:
+4. Deploy:
 
    ```bash
    npm run deploy
@@ -190,7 +196,7 @@ The hook receives the full tool call as JSON on stdin (including `tool_input.com
 ## Development
 
 ```bash
-npm install
+npm install          # Install dependencies (required first)
 npm run dev          # Local dev server (requires Docker, reads .dev.vars)
 npm run typecheck    # TypeScript type checking
 npm run deploy       # Deploy to Cloudflare
