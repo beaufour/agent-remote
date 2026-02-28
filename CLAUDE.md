@@ -39,9 +39,10 @@ All requests require a `Bearer` token in the `Authorization` header.
 - Container runs [AgentAPI](https://github.com/coder/agentapi) wrapping `claude` CLI on port 4096
 - AgentAPI exposes: `GET /messages`, `POST /message`, `GET /status`, `GET /events` (SSE)
 - Each container is a single session (no multi-session support)
+- `entrypoint.sh` pre-populates `~/.claude.json` to skip onboarding, folder trust, and API key prompts
 - Permissions configured via `settings.json` baked into the container image:
-  - Most tools auto-allowed (Bash, Read, Edit, Write, etc.) — no prompts
-  - Remote write operations (`git push`, `gh pr`, `gh issue`) use `ask` rules — permission prompts appear as agent messages, user approves/denies via `POST /message`
+  - All tools auto-allowed (Bash, Read, Edit, Write, etc.) — no prompts
+  - A `PreToolUse` hook (`guard-remote-writes.sh`) blocks `git push` and `gh pr/issue` commands, telling Claude to ask the user for approval first
 
 ### Common
 

@@ -57,7 +57,7 @@ graph TB
 | **HTTP layer** | [AgentAPI](https://github.com/coder/agentapi) wrapping `claude` CLI | Built-in `opencode serve` |
 | **API style** | `GET /messages`, `POST /message`, `GET /status`, `GET /events` (SSE) | REST: sessions, messages, permissions, SSE events |
 | **Sessions** | Single session per container | Multi-session support |
-| **Permissions** | Auto-allowed via `settings.json`; remote writes (`git push`, `gh`) prompt for approval | `POST /sessions/:id/permissions/:id` |
+| **Permissions** | All tools auto-allowed; `PreToolUse` hook blocks remote writes (`git push`, `gh pr/issue`) | `POST /sessions/:id/permissions/:id` |
 
 ## How Code Gets Into Containers
 

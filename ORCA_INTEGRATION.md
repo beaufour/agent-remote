@@ -101,7 +101,7 @@ AgentAPI messages have a simpler structure than OpenCode's. The message renderer
 
 - **Backend picker**: Add "Claude Code (Remote)" option alongside "OpenCode (Remote)"
 - **Status indicator**: Map AgentAPI status values (`stable`/`running`) to Orca's UI states
-- **Permission prompts**: Most tools are auto-allowed via `settings.json`. Remote write operations (`git push`, `gh pr`, `gh issue`) use `ask` rules — permission prompts appear as agent messages and the user can approve/deny via `POST /message`
+- **Permission prompts**: All tools are auto-allowed via `settings.json`. A `PreToolUse` hook blocks remote writes (`git push`, `gh pr/issue`) — Claude reports the block as a message and asks the user for approval before retrying
 
 ### 5. Connection Flow
 
