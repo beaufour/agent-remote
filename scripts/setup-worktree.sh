@@ -43,3 +43,4 @@ symlink() {
 symlink .dev.vars
 symlink terraform/terraform.tfvars
 symlink terraform/.envrc
+symlink terraform/backend.conf
