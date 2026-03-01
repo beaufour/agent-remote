@@ -41,7 +41,7 @@ OUTPUT=$(npx wrangler r2 bucket create "$BUCKET_NAME" 2>&1) && {
 echo ""
 echo "Generating $BACKEND_CONF ..."
 cat > "$BACKEND_CONF" <<EOF
-endpoints = { s3 = "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" }
+endpoint = "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
 access_key = "<R2_ACCESS_KEY_ID>"
 secret_key = "<R2_SECRET_ACCESS_KEY>"
 EOF
