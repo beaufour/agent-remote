@@ -317,6 +317,48 @@ loadSessions();
 </html>`;
 }
 
+// ─── Authentication ─────────────────────────────────────────────────────────
+
+type AuthResult =
+  | { ok: true; email: string }
+  | { ok: false; response: Response };
+
+async function authenticate(
+  request: Request,
+  env: Env,
+): Promise<AuthResult> {
+  // Try CF Access JWT: header (edge-protected paths) or cookie (browser fetches)
+  const cfJwt =
+    request.headers.get("Cf-Access-Jwt-Assertion") ??
+    parseCookie(request.headers.get("Cookie"), "CF_Authorization");
+  if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
+    try {
+      const payload = await verifyAccessJWT(cfJwt, env);
+      return { ok: true, email: payload.email ?? "unknown" };
+    } catch (e) {
+      return {
+        ok: false,
+        response: Response.json(
+          { error: "Invalid CF Access token", detail: String(e) },
+          { status: 403 },
+        ),
+      };
+    }
+  }
+
+  // Fallback: Bearer token (for local dev / curl)
+  const authHeader = request.headers.get("Authorization");
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (token && token === env.AUTH_TOKEN) {
+    return { ok: true, email: "local" };
+  }
+
+  return {
+    ok: false,
+    response: Response.json({ error: "Unauthorized" }, { status: 401 }),
+  };
+}
+
 // ─── Worker Fetch Handler ───────────────────────────────────────────────────
 
 export default {
@@ -331,42 +373,13 @@ export default {
       });
     }
 
-    // /api/* — CF Access JWT auth (with Bearer token fallback for local dev)
+    // All routes below require authentication (CF Access or Bearer token)
+    const auth = await authenticate(request, env);
+    if (!auth.ok) return auth.response;
+
+    // /api/* routes
     if (pathParts[0] === "api") {
-      let email = "unknown";
-
-      // Try CF Access JWT: header (edge-protected paths) or cookie (browser fetches)
-      const cfJwt =
-        request.headers.get("Cf-Access-Jwt-Assertion") ??
-        parseCookie(request.headers.get("Cookie"), "CF_Authorization");
-      if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
-        try {
-          const payload = await verifyAccessJWT(cfJwt, env);
-          email = payload.email ?? "unknown";
-        } catch (e) {
-          return Response.json(
-            { error: "Invalid CF Access token", detail: String(e) },
-            { status: 403 },
-          );
-        }
-      } else {
-        // Fallback: Bearer token (for local dev / curl)
-        const authHeader = request.headers.get("Authorization");
-        const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-        if (!token || token !== env.AUTH_TOKEN) {
-          return Response.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        email = "local";
-      }
-
-      return handleAPI(request, env, pathParts, email);
-    }
-
-    // All other routes: Bearer token auth
-    const authHeader = request.headers.get("Authorization");
-    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-    if (!token || token !== env.AUTH_TOKEN) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
+      return handleAPI(request, env, pathParts, auth.email);
     }
 
     // GET / — health check
