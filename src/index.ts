@@ -202,6 +202,8 @@ function buildUIHTML(): string {
     background: #0d1117; color: #c9d1d9;
     padding: 2rem; max-width: 960px; margin: 0 auto;
   }
+  a { color: #58a6ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
   h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
   .subheader { color: #8b949e; font-size: 0.85rem; margin-bottom: 1.5rem; }
   .toolbar { display: flex; gap: 0.75rem; margin-bottom: 1rem; align-items: center; }
@@ -289,7 +291,7 @@ async function loadSessions() {
     }
     tbody.innerHTML = sessions.map(s => \`<tr>
       <td>\${s.agent}</td>
-      <td><code>\${s.id}</code></td>
+      <td><a href="/ui/session/\${s.agent}/\${s.id}"><code>\${s.id}</code></a></td>
       <td><span class="badge \${badgeClass(s.status)}">\${s.status || "unknown"}</span></td>
       <td>\${fmtTime(s.lastAccessedAt)}</td>
       <td>\${fmtTime(s.createdAt)}</td>
@@ -317,6 +319,337 @@ loadSessions();
 </html>`;
 }
 
+// ─── Session Detail HTML ─────────────────────────────────────────────────────
+
+function buildSessionHTML(agent: string, id: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${agent}/${id} — Agent Remote</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: #0d1117; color: #c9d1d9;
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  a { color: #58a6ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: center; gap: 1rem;
+    padding: 0.75rem 1.5rem; border-bottom: 1px solid #21262d;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 1.1rem; }
+  .header code { color: #8b949e; font-size: 0.85rem; }
+  .badge {
+    display: inline-block; padding: 0.15rem 0.5rem; border-radius: 12px;
+    font-size: 0.75rem; font-weight: 600;
+  }
+  .badge.stable { background: #0d4429; color: #3fb950; }
+  .badge.running { background: #3b2e00; color: #d29922; }
+  .badge.offline { background: #3d1f1f; color: #f85149; }
+  .spacer { flex: 1; }
+
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 0; border-bottom: 1px solid #21262d;
+    padding: 0 1.5rem; flex-shrink: 0;
+  }
+  .tab {
+    padding: 0.5rem 1rem; cursor: pointer; color: #8b949e;
+    border-bottom: 2px solid transparent; font-size: 0.85rem;
+    background: none; border-top: none; border-left: none; border-right: none;
+  }
+  .tab:hover { color: #c9d1d9; }
+  .tab.active { color: #c9d1d9; border-bottom-color: #58a6ff; }
+
+  /* Panels */
+  .panel { flex: 1; overflow: hidden; display: none; flex-direction: column; }
+  .panel.active { display: flex; }
+
+  /* Messages */
+  .messages {
+    flex: 1; overflow-y: auto; padding: 1rem 1.5rem;
+    display: flex; flex-direction: column; gap: 0.75rem;
+  }
+  .msg { max-width: 85%; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #1f3a5f; color: #c9d1d9; }
+  .msg.assistant { align-self: flex-start; background: #161b22; border: 1px solid #21262d; color: #c9d1d9; font-family: "SF Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace; }
+  .msg .role { font-size: 0.7rem; color: #8b949e; margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; }
+  .msg .time { font-size: 0.65rem; color: #484f58; margin-top: 0.3rem; }
+
+  /* Screen */
+  .screen-panel { flex: 1; overflow: auto; padding: 1rem 1.5rem; }
+  .screen-content {
+    background: #010409; border: 1px solid #21262d; border-radius: 6px;
+    padding: 0.75rem; font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 0.8rem; line-height: 1.4; white-space: pre; overflow-x: auto;
+    min-height: 200px; color: #e6edf3;
+  }
+
+  /* Input */
+  .input-area {
+    padding: 0.75rem 1.5rem; border-top: 1px solid #21262d;
+    display: flex; gap: 0.5rem; align-items: flex-end; flex-shrink: 0;
+  }
+  .input-area textarea {
+    flex: 1; background: #161b22; color: #c9d1d9; border: 1px solid #30363d;
+    border-radius: 6px; padding: 0.5rem 0.75rem; font-family: inherit;
+    font-size: 0.85rem; resize: none; min-height: 38px; max-height: 200px;
+    line-height: 1.4;
+  }
+  .input-area textarea:focus { outline: none; border-color: #58a6ff; }
+  .input-area button {
+    background: #238636; color: #fff; border: 1px solid #2ea043;
+    padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer;
+    font-size: 0.85rem; font-weight: 600; white-space: nowrap;
+  }
+  .input-area button:hover { background: #2ea043; }
+  .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .input-area button.interrupt {
+    background: #da3633; border-color: #f85149;
+  }
+  .input-area button.interrupt:hover { background: #f85149; }
+
+  .empty { color: #484f58; text-align: center; padding: 3rem; }
+  .error { color: #f85149; padding: 0.5rem 1.5rem; font-size: 0.85rem; }
+  .connecting { color: #d29922; font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<div class="header">
+  <a href="/ui">&larr; Sessions</a>
+  <h1>${agent}</h1>
+  <code>${id}</code>
+  <span class="badge offline" id="status">connecting...</span>
+  <span class="spacer"></span>
+</div>
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('messages')">Messages</button>
+  <button class="tab" onclick="switchTab('screen')">Screen</button>
+</div>
+<div class="panel active" id="panel-messages">
+  <div class="messages" id="messages">
+    <div class="empty">Connecting to agent...</div>
+  </div>
+</div>
+<div class="panel" id="panel-screen">
+  <div class="screen-panel">
+    <pre class="screen-content" id="screen">Waiting for screen data...</pre>
+  </div>
+</div>
+<div id="error-bar"></div>
+<div class="input-area">
+  <textarea id="input" rows="1" placeholder="Send a message..." onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+  <button id="send-btn" onclick="sendMessage()">Send</button>
+  <button id="interrupt-btn" class="interrupt" onclick="sendInterrupt()" style="display:none">Stop</button>
+</div>
+
+<script>
+const AGENT = "${agent}";
+const ID = "${id}";
+const BASE = "/" + AGENT + "/" + ID;
+
+let messages = {};
+let agentStatus = "offline";
+let eventSource = null;
+let autoScroll = true;
+
+// ── Tabs ──
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelector('.tab[onclick*="' + name + '"]').classList.add("active");
+  document.getElementById("panel-" + name).classList.add("active");
+}
+
+// ── Messages rendering ──
+function renderMessages() {
+  const el = document.getElementById("messages");
+  const ids = Object.keys(messages).map(Number).sort((a, b) => a - b);
+  if (ids.length === 0) {
+    el.innerHTML = '<div class="empty">No messages yet</div>';
+    return;
+  }
+  el.innerHTML = ids.map(id => {
+    const m = messages[id];
+    const cls = m.role === "user" ? "user" : "assistant";
+    const label = m.role === "user" ? "You" : "Agent";
+    const time = m.time ? new Date(m.time).toLocaleTimeString() : "";
+    const content = escapeHtml(m.message || m.content || "");
+    return '<div class="msg ' + cls + '">'
+      + '<div class="role">' + label + '</div>'
+      + content
+      + (time ? '<div class="time">' + time + '</div>' : '')
+      + '</div>';
+  }).join("");
+  if (autoScroll) el.scrollTop = el.scrollHeight;
+}
+
+function escapeHtml(s) {
+  const div = document.createElement("div");
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+// ── Status ──
+function updateStatus(status) {
+  agentStatus = status;
+  const el = document.getElementById("status");
+  el.textContent = status;
+  el.className = "badge " + (status === "stable" ? "stable" : status === "running" ? "running" : "offline");
+
+  const sendBtn = document.getElementById("send-btn");
+  const interruptBtn = document.getElementById("interrupt-btn");
+  if (status === "running") {
+    sendBtn.style.display = "none";
+    interruptBtn.style.display = "";
+  } else {
+    sendBtn.style.display = "";
+    interruptBtn.style.display = "none";
+  }
+}
+
+// ── SSE connection ──
+function connect() {
+  if (eventSource) eventSource.close();
+  messages = {};
+  updateStatus("connecting...");
+
+  eventSource = new EventSource(BASE + "/events");
+
+  eventSource.addEventListener("message_update", function(e) {
+    const data = JSON.parse(e.data);
+    messages[data.id] = data;
+    renderMessages();
+  });
+
+  eventSource.addEventListener("status_change", function(e) {
+    const data = JSON.parse(e.data);
+    updateStatus(data.status || "unknown");
+  });
+
+  eventSource.addEventListener("screen_update", function(e) {
+    const data = JSON.parse(e.data);
+    document.getElementById("screen").textContent = data.screen || "";
+  });
+
+  eventSource.onerror = function() {
+    updateStatus("offline");
+    // Auto-reconnect is built into EventSource
+  };
+
+  eventSource.onopen = function() {
+    document.getElementById("error-bar").textContent = "";
+  };
+}
+
+// ── Auto-scroll tracking ──
+document.getElementById("messages").addEventListener("scroll", function() {
+  const el = this;
+  autoScroll = (el.scrollHeight - el.scrollTop - el.clientHeight) < 50;
+});
+
+// ── Send message ──
+async function sendMessage() {
+  const input = document.getElementById("input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  autoResize(input);
+  try {
+    const resp = await fetch(BASE + "/message", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: text, type: "user" }),
+    });
+    if (!resp.ok) {
+      const body = await resp.text();
+      throw new Error(body || resp.statusText);
+    }
+  } catch (e) {
+    document.getElementById("error-bar").innerHTML = '<div class="error">Send failed: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+
+async function sendInterrupt() {
+  try {
+    await fetch(BASE + "/message", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "\\x1b", type: "raw" }),
+    });
+  } catch (e) {
+    // ignore
+  }
+}
+
+function handleKey(e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (agentStatus !== "running") sendMessage();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 200) + "px";
+}
+
+// ── Init ──
+connect();
+</script>
+</body>
+</html>`;
+}
+
+// ─── Authentication ─────────────────────────────────────────────────────────
+
+type AuthResult =
+  | { ok: true; email: string }
+  | { ok: false; response: Response };
+
+async function authenticate(
+  request: Request,
+  env: Env,
+): Promise<AuthResult> {
+  // Try CF Access JWT: header (edge-protected paths) or cookie (browser fetches)
+  const cfJwt =
+    request.headers.get("Cf-Access-Jwt-Assertion") ??
+    parseCookie(request.headers.get("Cookie"), "CF_Authorization");
+  if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
+    try {
+      const payload = await verifyAccessJWT(cfJwt, env);
+      return { ok: true, email: payload.email ?? "unknown" };
+    } catch (e) {
+      return {
+        ok: false,
+        response: Response.json(
+          { error: "Invalid CF Access token", detail: String(e) },
+          { status: 403 },
+        ),
+      };
+    }
+  }
+
+  // Fallback: Bearer token (for local dev / curl)
+  const authHeader = request.headers.get("Authorization");
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (token && token === env.AUTH_TOKEN) {
+    return { ok: true, email: "local" };
+  }
+
+  return {
+    ok: false,
+    response: Response.json({ error: "Unauthorized" }, { status: 401 }),
+  };
+}
+
 // ─── Worker Fetch Handler ───────────────────────────────────────────────────
 
 export default {
@@ -324,49 +657,27 @@ export default {
     const url = new URL(request.url);
     const pathParts = url.pathname.split("/").filter(Boolean);
 
-    // GET /ui — serve dashboard HTML (CF Access protects this at the edge)
+    // GET /ui/* — serve UI pages (CF Access protects this at the edge)
     if (pathParts[0] === "ui" && request.method === "GET") {
-      return new Response(buildUIHTML(), {
+      let html: string;
+      // /ui/session/:agent/:id — session detail page
+      if (pathParts[1] === "session" && pathParts[2] && pathParts[3]) {
+        html = buildSessionHTML(pathParts[2], pathParts[3]);
+      } else {
+        html = buildUIHTML();
+      }
+      return new Response(html, {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
     }
 
-    // /api/* — CF Access JWT auth (with Bearer token fallback for local dev)
+    // All routes below require authentication (CF Access or Bearer token)
+    const auth = await authenticate(request, env);
+    if (!auth.ok) return auth.response;
+
+    // /api/* routes
     if (pathParts[0] === "api") {
-      let email = "unknown";
-
-      // Try CF Access JWT: header (edge-protected paths) or cookie (browser fetches)
-      const cfJwt =
-        request.headers.get("Cf-Access-Jwt-Assertion") ??
-        parseCookie(request.headers.get("Cookie"), "CF_Authorization");
-      if (cfJwt && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
-        try {
-          const payload = await verifyAccessJWT(cfJwt, env);
-          email = payload.email ?? "unknown";
-        } catch (e) {
-          return Response.json(
-            { error: "Invalid CF Access token", detail: String(e) },
-            { status: 403 },
-          );
-        }
-      } else {
-        // Fallback: Bearer token (for local dev / curl)
-        const authHeader = request.headers.get("Authorization");
-        const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-        if (!token || token !== env.AUTH_TOKEN) {
-          return Response.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        email = "local";
-      }
-
-      return handleAPI(request, env, pathParts, email);
-    }
-
-    // All other routes: Bearer token auth
-    const authHeader = request.headers.get("Authorization");
-    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-    if (!token || token !== env.AUTH_TOKEN) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
+      return handleAPI(request, env, pathParts, auth.email);
     }
 
     // GET / — health check
