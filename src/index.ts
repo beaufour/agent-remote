@@ -379,7 +379,7 @@ function buildSessionHTML(agent: string, id: string): string {
   }
   .msg { max-width: 85%; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; }
   .msg.user { align-self: flex-end; background: #1f3a5f; color: #c9d1d9; }
-  .msg.assistant { align-self: flex-start; background: #161b22; border: 1px solid #21262d; color: #c9d1d9; }
+  .msg.assistant { align-self: flex-start; background: #161b22; border: 1px solid #21262d; color: #c9d1d9; font-family: "SF Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace; }
   .msg .role { font-size: 0.7rem; color: #8b949e; margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; }
   .msg .time { font-size: 0.65rem; color: #484f58; margin-top: 0.3rem; }
 
