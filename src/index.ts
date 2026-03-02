@@ -69,7 +69,7 @@ async function upsertSession(
     createdAt: existing?.createdAt ?? now,
     lastAccessedAt: now,
   };
-  await kv.put(key, JSON.stringify(info), { expirationTtl: 86400 });
+  await kv.put(key, JSON.stringify(info), { expirationTtl: 2592000 });
 }
 
 async function listSessions(kv: KVNamespace): Promise<SessionInfo[]> {
