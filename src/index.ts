@@ -503,11 +503,29 @@ function updateStatus(status) {
   }
 }
 
+// ── Load existing state from REST API ──
+function loadExistingState() {
+  fetch(BASE + "/messages")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      (data.messages || []).forEach(function(m) { messages[m.id] = m; });
+      renderMessages();
+    })
+    .catch(function() { /* will get messages via SSE instead */ });
+  fetch(BASE + "/status")
+    .then(function(r) { return r.json(); })
+    .then(function(data) { updateStatus(data.status || "unknown"); })
+    .catch(function() { /* will get status via SSE instead */ });
+}
+
 // ── SSE connection ──
 function connect() {
   if (eventSource) eventSource.close();
   messages = {};
   updateStatus("connecting...");
+
+  // Load existing history + status, then overlay live SSE events
+  loadExistingState();
 
   eventSource = new EventSource(BASE + "/events");
 
