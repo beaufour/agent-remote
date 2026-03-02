@@ -244,6 +244,18 @@ function buildUIHTML(): string {
 </div>
 <div class="toolbar">
   <button onclick="loadSessions()">Refresh</button>
+  <button onclick="showNewSession()">New Session</button>
+</div>
+<div id="new-session-form" style="display:none;margin-bottom:1rem;">
+  <div style="display:flex;gap:0.5rem;align-items:center;">
+    <select id="ns-agent" style="background:#161b22;color:#c9d1d9;border:1px solid #30363d;padding:0.4rem 0.5rem;border-radius:6px;font-size:0.85rem;">
+      <option value="claude">claude</option>
+      <option value="opencode">opencode</option>
+    </select>
+    <input id="ns-id" type="text" placeholder="Project ID" style="background:#161b22;color:#c9d1d9;border:1px solid #30363d;padding:0.4rem 0.5rem;border-radius:6px;font-size:0.85rem;width:10rem;font-family:monospace;">
+    <button onclick="startSession()">Start</button>
+    <button onclick="hideNewSession()">Cancel</button>
+  </div>
 </div>
 <div id="error"></div>
 <table>
@@ -315,6 +327,22 @@ async function removeSession(agent, id) {
   } catch (e) {
     document.getElementById("error").textContent = "Error: " + e.message;
   }
+}
+
+function showNewSession() {
+  document.getElementById("ns-id").value = crypto.randomUUID().slice(0, 8);
+  document.getElementById("new-session-form").style.display = "";
+}
+
+function hideNewSession() {
+  document.getElementById("new-session-form").style.display = "none";
+}
+
+function startSession() {
+  const agent = document.getElementById("ns-agent").value;
+  const id = document.getElementById("ns-id").value.trim();
+  if (!id) return;
+  window.location.href = "/ui/session/" + agent + "/" + encodeURIComponent(id);
 }
 
 loadSessions();
