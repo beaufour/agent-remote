@@ -23,6 +23,18 @@ provider "cloudflare" {
   # Authenticates via CLOUDFLARE_API_TOKEN env var
 }
 
+resource "cloudflare_zero_trust_access_policy" "allow_owner" {
+  account_id = var.account_id
+  name       = "Allow owner only"
+  decision   = "allow"
+
+  include = [{
+    email = {
+      email = var.allowed_email
+    }
+  }]
+}
+
 resource "cloudflare_zero_trust_access_application" "agent_remote" {
   account_id       = var.account_id
   name             = "Agent Remote UI"
@@ -30,15 +42,8 @@ resource "cloudflare_zero_trust_access_application" "agent_remote" {
   type             = "self_hosted"
   session_duration = "24h"
 
-  # Inline policy: allow only the specified email via Google login
   policies = [{
-    name       = "Allow owner only"
-    decision   = "allow"
-    precedence = 1
-    include = [{
-      email = {
-        email = var.allowed_email
-      }
-    }]
+    id         = cloudflare_zero_trust_access_policy.allow_owner.id
+    precedence = 0
   }]
 }
