@@ -44,6 +44,6 @@ resource "cloudflare_zero_trust_access_application" "agent_remote" {
 
   policies = [{
     id         = cloudflare_zero_trust_access_policy.allow_owner.id
-    precedence = 0
+    precedence = 1
   }]
 }

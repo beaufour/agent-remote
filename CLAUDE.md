@@ -57,6 +57,10 @@ All requests require a `Bearer` token in the `Authorization` header.
 
 Infrastructure (Cloudflare Access, etc.) is managed via Terraform in `terraform/`. Always configure through Terraform if possible rather than making manual changes in dashboards.
 
+- Credentials are in `.dev.vars` (loaded via `terraform/.envrc` with direnv)
+- To run terraform without direnv: `set -a && source ../.dev.vars && set +a && terraform <command>`
+- State is stored in Cloudflare R2 — requires `terraform init -backend-config=backend.conf`
+
 ## Repository Layout
 
 This repo uses a **bare worktree git structure** (created via `/wt-init`). The bare repo lives at `../bare/` and worktrees are sibling directories at the repo root (`../`). Use `/wt-start` or `/wt-add` to create new worktrees for feature branches.
