@@ -355,23 +355,6 @@ function buildSessionHTML(agent: string, id: string): string {
   .badge.offline { background: #3d1f1f; color: #f85149; }
   .spacer { flex: 1; }
 
-  /* Tabs */
-  .tabs {
-    display: flex; gap: 0; border-bottom: 1px solid #21262d;
-    padding: 0 1.5rem; flex-shrink: 0;
-  }
-  .tab {
-    padding: 0.5rem 1rem; cursor: pointer; color: #8b949e;
-    border-bottom: 2px solid transparent; font-size: 0.85rem;
-    background: none; border-top: none; border-left: none; border-right: none;
-  }
-  .tab:hover { color: #c9d1d9; }
-  .tab.active { color: #c9d1d9; border-bottom-color: #58a6ff; }
-
-  /* Panels */
-  .panel { flex: 1; overflow: hidden; display: none; flex-direction: column; }
-  .panel.active { display: flex; }
-
   /* Messages */
   .messages {
     flex: 1; overflow-y: auto; padding: 1rem 1.5rem;
@@ -382,15 +365,6 @@ function buildSessionHTML(agent: string, id: string): string {
   .msg.assistant { align-self: flex-start; background: #161b22; border: 1px solid #21262d; color: #c9d1d9; font-family: "SF Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace; }
   .msg .role { font-size: 0.7rem; color: #8b949e; margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; }
   .msg .time { font-size: 0.65rem; color: #484f58; margin-top: 0.3rem; }
-
-  /* Screen */
-  .screen-panel { flex: 1; overflow: auto; padding: 1rem 1.5rem; }
-  .screen-content {
-    background: #010409; border: 1px solid #21262d; border-radius: 6px;
-    padding: 0.75rem; font-family: "SF Mono", "Fira Code", monospace;
-    font-size: 0.8rem; line-height: 1.4; white-space: pre; overflow-x: auto;
-    min-height: 200px; color: #e6edf3;
-  }
 
   /* Input */
   .input-area {
@@ -429,19 +403,8 @@ function buildSessionHTML(agent: string, id: string): string {
   <span class="badge offline" id="status">connecting...</span>
   <span class="spacer"></span>
 </div>
-<div class="tabs">
-  <button class="tab active" onclick="switchTab('messages')">Messages</button>
-  <button class="tab" onclick="switchTab('screen')">Screen</button>
-</div>
-<div class="panel active" id="panel-messages">
-  <div class="messages" id="messages">
-    <div class="empty">Connecting to agent...</div>
-  </div>
-</div>
-<div class="panel" id="panel-screen">
-  <div class="screen-panel">
-    <pre class="screen-content" id="screen">Waiting for screen data...</pre>
-  </div>
+<div class="messages" id="messages">
+  <div class="empty">Connecting to agent...</div>
 </div>
 <div id="error-bar"></div>
 <div class="input-area">
@@ -459,14 +422,6 @@ let messages = {};
 let agentStatus = "offline";
 let eventSource = null;
 let autoScroll = true;
-
-// ── Tabs ──
-function switchTab(name) {
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-  document.querySelector('.tab[onclick*="' + name + '"]').classList.add("active");
-  document.getElementById("panel-" + name).classList.add("active");
-}
 
 // ── Messages rendering ──
 function renderMessages() {
@@ -532,11 +487,6 @@ function connect() {
   eventSource.addEventListener("status_change", function(e) {
     const data = JSON.parse(e.data);
     updateStatus(data.status || "unknown");
-  });
-
-  eventSource.addEventListener("screen_update", function(e) {
-    const data = JSON.parse(e.data);
-    document.getElementById("screen").textContent = data.screen || "";
   });
 
   eventSource.onerror = function() {
