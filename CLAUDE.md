@@ -53,6 +53,10 @@ All requests require a `Bearer` token in the `Authorization` header.
 - Both DOs auto-start containers on first request, sleep after 10 minutes idle
 - `fetch()` on the Container class handles proxying HTTP/SSE/WebSocket
 
+## Infrastructure
+
+Infrastructure (Cloudflare Access, etc.) is managed via Terraform in `terraform/`. Always configure through Terraform if possible rather than making manual changes in dashboards.
+
 ## Repository Layout
 
 This repo uses a **bare worktree git structure** (created via `/wt-init`). The bare repo lives at `../bare/` and worktrees are sibling directories at the repo root (`../`). Use `/wt-start` or `/wt-add` to create new worktrees for feature branches.
