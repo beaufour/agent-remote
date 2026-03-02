@@ -8,6 +8,12 @@ variable "idp_id" {
   type        = string
 }
 
+variable "allowed_email" {
+  description = "Email address allowed to access the application"
+  type        = string
+  default     = "allan@beaufour.dk"
+}
+
 variable "domain" {
   description = "Domain to protect with Cloudflare Access"
   type        = string
