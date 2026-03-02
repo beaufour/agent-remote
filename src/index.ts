@@ -238,7 +238,10 @@ function buildUIHTML(): string {
 </head>
 <body>
 <h1>Agent Remote</h1>
-<p class="subheader" id="user-info">Loading...</p>
+<div class="subheader" style="display:flex;align-items:center;gap:0.75rem;">
+  <span id="user-info">Loading...</span>
+  <a href="/api/logout" id="logout-link" style="display:none;color:#8b949e;font-size:0.85rem;">Log out</a>
+</div>
 <div class="toolbar">
   <button onclick="loadSessions()">Refresh</button>
 </div>
@@ -283,6 +286,7 @@ async function loadSessions() {
     const data = await apiFetch("/api/sessions");
     if (data.email) {
       document.getElementById("user-info").textContent = "Signed in as " + data.email;
+      document.getElementById("logout-link").style.display = "inline";
     }
     const sessions = data.sessions || [];
     if (sessions.length === 0) {
@@ -402,6 +406,7 @@ function buildSessionHTML(agent: string, id: string): string {
   <code>${id}</code>
   <span class="badge offline" id="status">connecting...</span>
   <span class="spacer"></span>
+  <a href="/api/logout" style="color:#8b949e;font-size:0.85rem;">Log out</a>
 </div>
 <div class="messages" id="messages">
   <div class="empty">Connecting to agent...</div>
@@ -671,6 +676,17 @@ async function handleAPI(
   pathParts: string[],
   email: string,
 ): Promise<Response> {
+  // GET /api/logout — redirect to CF Access logout or back to /ui
+  if (pathParts[1] === "logout" && request.method === "GET") {
+    if (env.CF_ACCESS_TEAM_DOMAIN) {
+      return Response.redirect(
+        `https://${env.CF_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/logout`,
+        302,
+      );
+    }
+    return Response.redirect("/ui", 302);
+  }
+
   // GET /api/sessions
   if (pathParts[1] === "sessions" && !pathParts[2] && request.method === "GET") {
     const sessions = await listSessions(env.SESSION_REGISTRY);
@@ -691,7 +707,13 @@ async function handleAPI(
       }),
     );
 
-    return Response.json({ email, sessions: withStatus });
+    return Response.json({
+      email,
+      logoutUrl: env.CF_ACCESS_TEAM_DOMAIN
+        ? `https://${env.CF_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/logout`
+        : null,
+      sessions: withStatus,
+    });
   }
 
   // DELETE /api/sessions/:agent/:id
