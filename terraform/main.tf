@@ -30,14 +30,14 @@ resource "cloudflare_zero_trust_access_application" "agent_remote" {
   type             = "self_hosted"
   session_duration = "24h"
 
-  # Inline policy: allow users who authenticate via the configured IdP (Google)
+  # Inline policy: allow only the specified email via Google login
   policies = [{
-    name       = "Allow Google login"
+    name       = "Allow owner only"
     decision   = "allow"
     precedence = 1
     include = [{
-      login_method = {
-        id = var.idp_id
+      email = {
+        email = var.allowed_email
       }
     }]
   }]
