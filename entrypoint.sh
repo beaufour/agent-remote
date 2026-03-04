@@ -29,4 +29,11 @@ cat > /root/.claude.json << EOF
 }
 EOF
 
-exec agentapi server -p 4096 --allowed-hosts "*" --allowed-origins "*" -- claude --continue
+# Resume previous conversation if one exists, otherwise start fresh.
+# Claude Code stores conversations as JSONL files under ~/.claude/projects/.
+CLAUDE_ARGS=""
+if find /root/.claude/projects -name "*.jsonl" -print -quit 2>/dev/null | grep -q .; then
+  CLAUDE_ARGS="--continue"
+fi
+
+exec agentapi server -p 4096 --allowed-hosts "*" --allowed-origins "*" -- claude $CLAUDE_ARGS
