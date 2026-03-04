@@ -550,6 +550,11 @@ function connect() {
   };
 }
 
+// Close SSE on page unload to avoid console errors
+window.addEventListener("beforeunload", function() {
+  if (eventSource) eventSource.close();
+});
+
 // ── Auto-scroll tracking ──
 document.getElementById("messages").addEventListener("scroll", function() {
   const el = this;
