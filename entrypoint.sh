@@ -29,4 +29,4 @@ cat > /root/.claude.json << EOF
 }
 EOF
 
-exec agentapi server -p 4096 --allowed-hosts "*" --allowed-origins "*" claude
+exec agentapi server -p 4096 --allowed-hosts "*" --allowed-origins "*" -- claude --continue
