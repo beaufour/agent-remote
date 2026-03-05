@@ -29,6 +29,17 @@ cat > /root/.claude.json << EOF
 }
 EOF
 
+# Start exec-proxy in background (reverse proxies to AgentAPI on 4097)
+node /exec-proxy.js &
+
+# Wait for proxy to be ready
+for i in $(seq 1 30); do
+  if curl -sf http://127.0.0.1:4096/ >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+
 # Resume previous conversation if one exists, otherwise start fresh.
 # Claude Code stores conversations as JSONL files under ~/.claude/projects/.
 CLAUDE_ARGS=""
@@ -36,4 +47,4 @@ if find /root/.claude/projects -name "*.jsonl" -print -quit 2>/dev/null | grep -
   CLAUDE_ARGS="--continue"
 fi
 
-exec agentapi server -p 4096 --allowed-hosts "*" --allowed-origins "*" -- claude $CLAUDE_ARGS
+exec agentapi server -p 4097 --allowed-hosts "*" --allowed-origins "*" -- claude $CLAUDE_ARGS
