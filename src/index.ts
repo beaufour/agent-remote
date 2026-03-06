@@ -1,15 +1,55 @@
 import { Container, getContainer } from "@cloudflare/containers";
 
+// ─── Setup + Proxy Helper ───────────────────────────────────────────────────
+
+/**
+ * Shared logic for DO classes: intercept POST /setup to store repo_url + branch,
+ * then on all other requests build envVars (including INIT_SCRIPT if configured)
+ * and start the container before proxying.
+ */
+async function handleSetupOrProxy(
+  container: Container<Env>,
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+
+  // POST /setup — store repo_url + branch in DO storage
+  if (url.pathname === "/setup" && request.method === "POST") {
+    const { repo_url, branch } = (await request.json()) as {
+      repo_url: string;
+      branch: string;
+    };
+    await container.ctx.storage.put("repo_url", repo_url);
+    await container.ctx.storage.put("branch", branch);
+    return Response.json({ ok: true });
+  }
+
+  // Build envVars dynamically (base keys + optional INIT_SCRIPT)
+  const envVars: Record<string, string> = {
+    ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY ?? "",
+    GITHUB_TOKEN: env.GITHUB_TOKEN ?? "",
+  };
+
+  const repoUrl = await container.ctx.storage.get<string>("repo_url");
+  const branch = await container.ctx.storage.get<string>("branch");
+  if (repoUrl && branch) {
+    envVars.INIT_SCRIPT = `cd /workspace && [ -d .git ] || (git clone "${repoUrl}" . && git checkout -b "${branch}")`;
+  }
+
+  await container.startAndWaitForPorts({ startOptions: { envVars } });
+  return container.fetch(request);
+}
+
 // ─── Durable Objects ────────────────────────────────────────────────────────
 
 export class OpenCodeSession extends Container<Env> {
   defaultPort = 4096;
   sleepAfter = "10m";
 
-  override envVars = {
-    ANTHROPIC_API_KEY: this.env.ANTHROPIC_API_KEY ?? "",
-    GITHUB_TOKEN: this.env.GITHUB_TOKEN ?? "",
-  };
+  override async fetch(request: Request): Promise<Response> {
+    return handleSetupOrProxy(this, request, this.env);
+  }
 
   override onStart(): void {
     console.log("OpenCode container started");
@@ -26,10 +66,9 @@ export class ClaudeCodeSession extends Container<Env> {
   defaultPort = 4096;
   sleepAfter = "10m";
 
-  override envVars = {
-    ANTHROPIC_API_KEY: this.env.ANTHROPIC_API_KEY ?? "",
-    GITHUB_TOKEN: this.env.GITHUB_TOKEN ?? "",
-  };
+  override async fetch(request: Request): Promise<Response> {
+    return handleSetupOrProxy(this, request, this.env);
+  }
 
   override onStart(): void {
     console.log("Claude Code container started");

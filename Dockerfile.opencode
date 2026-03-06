@@ -11,6 +11,9 @@ RUN curl -fsSL https://opencode.ai/install -o /tmp/install-opencode.sh \
     && rm /tmp/install-opencode.sh \
     && opencode --version
 
+COPY entrypoint-opencode.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
 WORKDIR /workspace
 EXPOSE 4096
-CMD ["opencode", "serve", "--port", "4096", "--hostname", "0.0.0.0"]
+CMD ["/entrypoint.sh"]

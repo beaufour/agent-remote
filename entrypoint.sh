@@ -8,6 +8,17 @@
 #
 # The API key suffix must be extracted at runtime since it's an env var.
 
+# Configure git to use GITHUB_TOKEN for cloning (handles both SSH and HTTPS URLs)
+if [ -n "$GITHUB_TOKEN" ]; then
+  git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
+  git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "git@github.com:"
+fi
+
+# Run init script if provided (e.g., git clone + branch creation)
+if [ -n "$INIT_SCRIPT" ]; then
+  eval "$INIT_SCRIPT"
+fi
+
 KEY_SUFFIX=""
 if [ -n "$ANTHROPIC_API_KEY" ]; then
   KEY_SUFFIX=$(echo -n "$ANTHROPIC_API_KEY" | tail -c 20)
